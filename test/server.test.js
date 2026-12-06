@@ -28,6 +28,33 @@ test('upstream failures return non-cacheable errors, not empty successful catalo
   const {server}=createServer(config,{addon:new CinemanaAddon(api,config)});const url=await listen(t,server);
   const response=await fetch(url+'/manifest.json');assert.equal(response.status,502);assert.equal(response.headers.get('cache-control'),'no-store');assert.equal((await response.json()).error.code,'UPSTREAM_NETWORK');
 });
+test('native categories include artwork and language IDs without loading home discovery', async t => {
+  const config = await fixture(t);
+  const api = new FakeApi();
+  api.home = async () => assert.fail('categories must not load home');
+  api.categories = async () => [
+    { nb: '0', ar_title: 'غير مصنف', porder: 10000 },
+    { nb: '4', ar_title: 'أكشن', porder: 1, imgMediumThumbObjUrl: 'https://media.example/action.jpg', langArray: [
+      { langNb: '12', lang_ar_title: 'اليابانية' },
+    ] },
+  ];
+  api.rows = [video(1, '1', {imgObjUrl: 'https://media.example/cover.jpg'})];
+  const { server } = createServer(config, { addon: new CinemanaAddon(api, config) });
+  const base = await listen(t, server);
+  const request = async path => {
+    const response = await fetch(base + path);
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const { categories } = await request('/native/categories.json');
+  assert.deepEqual(categories.map(row => row.id), ['4', '0']);
+  assert.equal(categories[0].image, 'https://media.example/action.jpg');
+  assert.deepEqual(categories[0].languages, [{id:'12',name:'اليابانية'}]);
+  assert.deepEqual(await request('/native/category-cover/0.json'), {image:'https://media.example/cover.jpg'});
+  const catalog = await request(`/catalog/movie/${categories[0].movieCatalogId}/language=12&sort=stars_asc.json`);
+  assert.equal(catalog.metas[0].id, 'alwan.cinemana:1');
+  assert(api.calls.some(call => call.category === '4' && call.lang === '12' && call.sort === 'stars_asc'));
+});
 test('private installation key and configured paths remain functional',async t=>{
   const key='long-private-key-1234567890',config=await fixture(t,{accessKey:key}),addon=new CinemanaAddon(new FakeApi(),config);const {server}=createServer(config,{addon});const url=await listen(t,server);
   assert.equal((await fetch(url+'/manifest.json')).status,401);assert.equal((await fetch(url+'/k/wrong/manifest.json')).status,401);

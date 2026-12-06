@@ -55,6 +55,9 @@ export function createServer(config, {addon,log=()=>{}}={}) {
         // Never includes secrets or complete request/media URLs.
         send(200,{version:'0.1.1',discovery:addon.discovery.status,options:opts,apiHost:new URL(config.apiBase).hostname,apiAuthorizationConfigured:Boolean(config.authorization),pagination:'browse: 100 output items; search: all results; native starts at 0 and scans until empty; retryable budget',limitations:['network reachability required','client owns playback/downloading','unknown dates use marked epoch placeholder']});return;
       }
+      if(pathname==='/native/categories.json') {resource='categories';send(200,await addon.categories(opts));return;}
+      const categoryCover=/^\/native\/category-cover\/([^/]+)\.json$/.exec(pathname);
+      if(categoryCover) {resource='categories';send(200,await addon.categoryCover(decodeURIComponent(categoryCover[1]),opts));return;}
       const native=/^\/native\/(index|details|episodes|transcodes|comments|staff)(?:\/([^/]+))?\.json$/.exec(pathname);
       if(native) {resource='native';send(200,await addon.native(native[1],native[2]?decodeURIComponent(native[2]):undefined,opts));return;}
       const match=/^\/(catalog|meta|stream|subtitles)\/(movie|series)\/([^/]+)(?:\/([^/]+))?\.json$/.exec(pathname);
